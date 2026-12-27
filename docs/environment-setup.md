@@ -495,7 +495,7 @@ CIの`docker-production`ジョブも同じ順序で動く。詳細は[CI/CD設�
 本番DBへMigrationを適用する前に、必ずバックアップを取得する。
 初回は空DBのためバックアップ対象がない場合でも、手順として確認する。
 
-本番appイメージにSDKやEF CLIは含めない。`migrate`サービスは`tools` profileでのみ起動し、プロジェクトと同じ`dotnet-ef 10.0.8`を使用する。
+本番appイメージにSDKやEF CLIは含めない。`migrate`サービスは`tools` profileでのみ起動し、プロジェクトと同じ`dotnet-ef 10.0.16`を使用する。
 
 `migrate`は長期稼働サービスのmanifestに入らないため、Migrationの前に別にスキャンし、単回使用のreceipt
 （`artifacts/scanned-migrate.json`）を作る。ラッパーは、receiptが無い、24時間より古い、現在のmigrateイメージと

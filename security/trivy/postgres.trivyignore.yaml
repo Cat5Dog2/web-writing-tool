@@ -1,212 +1,260 @@
 {
+  "reviewed_files": [
+    {
+      "path": "usr/local/bin/gosu",
+      "sha256": "b1892636c281590f34bc63c1118f058cd9de66c4ea463772e3909672d8b302ac"
+    }
+  ],
   "vulnerabilities": [
     {
       "id": "CVE-2025-61726",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Memory exhaustion when url.ParseQuery parses a query string with very many parameters. The affected code is in net/url, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/url package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2025-61729",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. HostnameError.Error does quadratic work when it builds the error string for a certificate with very many host names. The affected code is in crypto/x509, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/x509 package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2025-68121",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. A resumed TLS session can skip certificate checks when the Config's CA pools were changed after the original handshake. The affected code is in crypto/tls, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/tls package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-25679",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. url.Parse accepts malformed IPv6 host literals, which can confuse a later host check. The affected code is in net/url, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/url package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-27145",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Certificate host name matching does excessive work on a certificate with many DNS names. The affected code is in crypto/x509, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/x509 package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-32280",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Building a certificate chain does unbounded work when a peer supplies many intermediates. The affected code is in crypto/x509, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/x509 package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-32281",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Certificate policy validation is inefficient on a crafted chain with many policy mappings. The affected code is in crypto/x509, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/x509 package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-32283",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. A TLS 1.3 peer that sends several KeyUpdate messages in a single record can deadlock the connection. The affected code is in crypto/tls, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/tls package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-33811",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. LookupCNAME through the cgo resolver crashes on an over-long CNAME response. The affected code is in net, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net package (the binary is also built with CGO_ENABLED=0) in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-33814",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. An HTTP/2 client transport loops forever when a server sends a bad SETTINGS_MAX_FRAME_SIZE. The affected code is in net/http (bundled HTTP/2), which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-33818",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. asn1.Unmarshal recurses without a depth limit on nested input. The affected code is in encoding/asn1, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no encoding/asn1 package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-39820",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Quadratic string concatenation while net/mail parses comments in an address. The affected code is in net/mail, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/mail package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-39821",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. IDNA conversion accepts Punycode labels that decode to plain ASCII, so a host name that a check rejects can pass it in another spelling. The affected code is in net/http (bundled golang.org/x/net/idna), which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http or idna package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-39822",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. An os.Root opened on a directory can be escaped through a symlink when the path ends in a slash. The os package is linked into usr/local/bin/gosu, but the affected functions (os.OpenInRoot and the os.Root methods) are not: govulncheck in binary mode reports the package and none of its vulnerable symbols, and the gosu 1.20 source never opens an os.Root. It reads /etc/passwd and /etc/group, looks up the command in PATH, changes the user and execs. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-39836",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Dial and LookupPort panic on a NUL byte in the address, on Windows only. The affected code is in net, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net package (the binary is also a linux/amd64 build) in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-42499",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Quadratic string concatenation while net/mail parses a phrase in an address. The affected code is in net/mail, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/mail package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-42504",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Quadratic work when mime.WordDecoder.DecodeHeader decodes a crafted header. The affected code is in mime, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no mime package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-56853",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. An HTTP server does not apply ReadHeaderTimeout while it checks for unencrypted HTTP/2. The affected code is in net/http, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-56858",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. html/template loses track of JavaScript regexp context, which allows cross-site scripting in rendered pages. The affected code is in html/template, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no html/template package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-56859",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. The XML decoder recurses without a depth limit on nested elements. The affected code is in encoding/xml, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no encoding/xml package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-56860",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Quadratic work when net/url resolves a relative reference with many path segments. The affected code is in net/url, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/url package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-56862",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go stdlib compiled into usr/local/bin/gosu. gosu runs only in the postgres entrypoint to drop root before starting the server. It reads no untrusted input, opens no socket, and exits before PostgreSQL accepts connections. PostgreSQL itself is never published outside the Docker network in either Compose configuration. gosu is not an apk package, so an apk upgrade layer would not replace it: with the official image used as is, only an upstream rebuild clears these. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. A TLS peer can make the other side derive keys indefinitely with post-handshake KeyUpdate messages. The affected code is in crypto/tls, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/tls package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-78667",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go net/http Range-header CPU exhaustion affects FileServer, ServeContent and ServeFile. gosu 1.19 in the current postgres:16-alpine image is built with Go 1.24.6, but only switches user and execs the postgres entrypoint; it never runs an HTTP server or parses Range headers, so this path is unreachable. The downloaded gosu release binary is not managed by apk; neither pulling the current upstream image nor upgrading Alpine packages replaces it with a fixed Go build. Accept only this binary pending an upstream gosu update. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. ServeContent, ServeFile and FileServer do unbounded work on a crafted Range header. The affected code is in net/http, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-78669",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go net/http HTTP/2 CPU exhaustion requires a peer to open streams and repeatedly change SETTINGS_INITIAL_WINDOW_SIZE. gosu only switches user and execs the postgres entrypoint; it opens no network socket and runs neither an HTTP/2 client nor an HTTP/2 server, so attacker-controlled SETTINGS frames cannot reach this code. The current upstream image still downloads gosu 1.19 built with Go 1.24.6, and apk upgrade cannot replace this release binary. Accept only this binary pending an upstream gosu update. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. An HTTP/2 peer burns CPU by repeatedly changing SETTINGS_INITIAL_WINDOW_SIZE while streams are open. The affected code is in net/http (bundled HTTP/2), which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-97031",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go crypto/tls memory exhaustion requires a TLS server to process a malformed ClientHello containing multiple ECH outer extension references. gosu only switches user and execs the postgres entrypoint; it performs no TLS handshake and is replaced before PostgreSQL accepts connections, so the ECH parser is unreachable. PostgreSQL's own TLS implementation is not this Go binary. The current upstream image still downloads gosu 1.19 built with Go 1.24.6, and apk upgrade cannot replace it. Accept only this binary pending an upstream gosu update. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. A TLS server exhausts memory on a ClientHello with repeated ECH outer extension references. The affected code is in crypto/tls, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/tls package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
+    },
+    {
+      "id": "CVE-2026-97044",
+      "paths": [
+        "usr/local/bin/gosu"
+      ],
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Converting a Unicode host name to ASCII does not limit label length, so a long invalid name burns CPU in an HTTP client. The affected code is in net/http (bundled golang.org/x/net/idna), which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http or idna package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
+    },
+    {
+      "id": "CVE-2026-97048",
+      "paths": [
+        "usr/local/bin/gosu"
+      ],
+      "statement": "gosu 1.20 is still built with Go 1.24.6. A Content-Type or Content-Disposition header with many unused RFC 2231 continuation parameters causes excessive allocations. The affected code is in mime/multipart, net/http and net/http/httputil, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no mime, mime/multipart or net/http package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
+    },
+    {
+      "id": "CVE-2026-97049",
+      "paths": [
+        "usr/local/bin/gosu"
+      ],
+      "statement": "gosu 1.20 is still built with Go 1.24.6. A short form field name can keep a very long Content-Disposition header in memory without it counting against the parsing limit. The affected code is in mime/multipart, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no mime/multipart package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
+    },
+    {
+      "id": "CVE-2026-97053",
+      "paths": [
+        "usr/local/bin/gosu"
+      ],
+      "statement": "gosu 1.20 is still built with Go 1.24.6. An HTTP client using an https:// proxy can pool the proxy connection under the target host and later send that host's HTTPS requests to the proxy. The affected code is in net/http, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no net/http package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     },
     {
       "id": "CVE-2026-111943",
       "paths": [
         "usr/local/bin/gosu"
       ],
-      "statement": "Go crypto/x509 distrust of a small set of intermediate CA certificates: before Go 1.26.10 / 1.27.3, certificate verification still returns chains through those intermediates, so a TLS peer holding a certificate issued under them is trusted. gosu only switches user and execs the postgres entrypoint; it performs no TLS handshake and never verifies an X.509 certificate, so there is no chain for it to accept. PostgreSQL's own TLS implementation is not this Go binary. gosu 1.20 was published on 2026-10-25, but the upstream postgres:16-alpine Dockerfile still pins gosu 1.19 built with Go 1.24.6, and apk upgrade cannot replace this release binary. Accept only this binary pending an upstream gosu update. Re-triage on expiry: see security/trivy/README.md.",
-      "expired_at": "2026-11-24T00:00:00Z"
+      "statement": "gosu 1.20 is still built with Go 1.24.6. Certificate verification still returns chains through a set of distrusted intermediate CAs. The affected code is in crypto/x509, which is not linked into usr/local/bin/gosu: go list -deps on the gosu 1.20 source and govulncheck in binary mode on the shipped file both show no crypto/x509 package in it, so there is no code path to reach. Upstream does not rebuild gosu for Go CVEs in packages it does not use, and apk cannot replace this release binary, so no image update clears it yet. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
+    },
+    {
+      "id": "CVE-2026-124747",
+      "purls": [
+        "pkg:apk/alpine/busybox@1.38.0-r9",
+        "pkg:apk/alpine/busybox-binsh@1.38.0-r9",
+        "pkg:apk/alpine/ssl_client@1.38.0-r9"
+      ],
+      "statement": "Heap buffer overflow in the BusyBox wget applet, only when it resumes (-c) a download from an ftp:// server that reports a file size smaller than the resume offset. Nothing in this container runs wget: docker-entrypoint.sh does not call it, the healthcheck is pg_isready, no Compose file mounts anything into /docker-entrypoint-initdb.d, and PostgreSQL has no feature that fetches a URL through it. An attacker would first need to run commands in the container, which already gives more than this flaw does. busybox-binsh and ssl_client are built from the same source package and carry the version, not the wget code path. Alpine 3.25 ships the fix as 1.38.0-r12, but the newest postgres:16-alpine and the alpine:3.25 base under it (both created 2026-12-16) still carry 1.38.0-r9, and this image is used as published, so only an upstream rebuild clears it. The purls are pinned to 1.38.0-r9 so any other version re-opens the gate; delete this entry once the pulled image carries the fix. Re-triage on expiry: see security/trivy/README.md.",
+      "expired_at": "2027-01-26T00:00:00Z"
     }
   ]
 }

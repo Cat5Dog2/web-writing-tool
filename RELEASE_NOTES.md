@@ -55,18 +55,24 @@ GitHub Appの権限とインストール先、有効化・再実行手順は[運
 ### .NET SDKの固定
 
 `mcr.microsoft.com/dotnet/sdk:10.0`と`aspnet:10.0`をタグからdigest固定へ変え、`global.json`を
-`10.0.403` + `rollForward: disable`にした。Web SDKが暗黙で足す`Microsoft.AspNetCore.App.Internal.Assets`は
+`10.0.405` + `rollForward: disable`にした。Web SDKが暗黙で足す`Microsoft.AspNetCore.App.Internal.Assets`は
 同梱ASP.NET Coreのバージョンに追随し、`packages.lock.json`へ直接参照として残る。タグのままだと上流の
 パッチ公開だけでlockファイルと食い違い、`--locked-mode`のrestoreが`NU1004`で落ちていた（2026-09-09の夜間CI）。
-`packages.lock.json`の暗黙参照は 10.0.14 で再生成した。
+`packages.lock.json`の暗黙参照は 10.0.16 で再生成した。
 
-E2Eはホストの`dotnet`を使うため、ローカルで実行する場合はホストへ .NET SDK 10.0.403 が必要になった。
+E2Eはホストの`dotnet`を使うため、ローカルで実行する場合はホストへ .NET SDK 10.0.405 が必要になった。
 それ以外の`dotnet`操作は開発用SDKコンテナ経由のため影響しない。SDKを動かす手順は
 [CI/CD設計](docs/ci-cd-design.md)9章「SDKイメージのdigest更新」を正とする。
 
 CIの`build-test`は、restoreしうる最初のコマンドをlocked restoreにし、ジョブ全体へ`RestoreLockedMode`を
 効かせた。これまでは`Format check`の暗黙restoreがlockファイルを先に書き換えてしまい、locked restoreが
 素通りしていた。
+
+### E2Eのブラウザ
+
+`Microsoft.Playwright`を1.56.0から1.61.0へ更新した。GitHub Actionsの`ubuntu-latest`がUbuntu 26.04へ変わり、
+1.56.0はこのOSへChromiumをインストールできず、2026-11-08からE2E smokeが失敗していた。1.61.0は26.04に対応する
+最初の版である。テストコードとアプリの動作は変えていない。
 
 ### 脆弱性
 
@@ -85,6 +91,11 @@ CIの`build-test`は、restoreしうる最初のコマンドをlocked restoreに
 | Caddyイメージ | ランタイムステージに`runtime`と名前を付けた。`apk upgrade`の層がキャッシュされたホストでは上流で修正済みのbrotli（CVE-2026-111497）とcurl（CVE-2026-92392）のHIGHが残るため、wwt-seo-infraは`--no-cache-filter runtime`でこのステージだけを作り直す |
 | postgresイメージ | `gosu`のGo stdlib由来のCVE-2026-111943を、`usr/local/bin/gosu`に限定して2026-11-24（UTC）まで受容。`gosu`は証明書検証を行わないため到達しない。受容は合計26件 |
 | SDKイメージ | `libbrotli1` 1.1.0-2build2のCVE-2026-111497（HIGH、Brotliデコーダーの範囲外書き込み、CISA KEV掲載）を、`security/trivy/sdk.trivyignore.yaml`で2026-11-17（UTC）まで受容。2026-10-29に`779ee0b`のscheduleのCIで`Production Docker smoke`のmigrateイメージのゲートが失敗していた。Ubuntuは1.1.0-2ubuntu0.1で修正済みだが、最新の`sdk:10.0`も固定中のdigestのままでdigest更新では解消できない。システムのbrotliを読み込むのはcurlとgitのlibcurlだけで、.NETは静的に組み込んだbrotliを使い、migrateはcurlもgitも実行しないため到達しない。上流の再ビルド後にdigestを更新して受容を消す。appの`aspnet`ベースには`libbrotli1`が無い |
+| NuGet | `Microsoft.AspNetCore.Identity.EntityFrameworkCore`、`Microsoft.EntityFrameworkCore.Design`、`Microsoft.AspNetCore.Mvc.Testing`、`dotnet-ef`を10.0.8から10.0.16へ更新。CVE-2026-133289（High、GHSA-fq9x-gv3c-8fxr）とCVE-2026-136581（Moderate、GHSA-47j5-f64q-w7xc）を解消し、脆弱なパッケージは0件になった |
+| appイメージ / SDKイメージ | 固定digestをSDK 10.0.405 / ASP.NET Core 10.0.16へ更新。`libbrotli1`のCVE-2026-111497の受容を削除した。新たに出た`dotnet-user-jwts`同梱の`Microsoft.Bcl.Cryptography`のCVE-2026-128145は、最新のSDKでも未修正で、migrateが起動しないコマンドのため2027-01-19（UTC）まで受容する |
+| Caddyイメージ | Caddyを`2.11.4`から`2.11.9`、Goを`1.27.5`へ更新し、依存の`--replace`を見直した。`go-jose/v3`がバイナリから外れ、`security/trivy/web-writing-tool-caddy.trivyignore.yaml`を削除した。HIGH / CRITICALと受容はどちらも0件。Caddyの既定値の変更により、16KiBを超えるリクエストヘッダーは拒否され、名前に`.`を含むリクエストヘッダーは落とされる。共通Caddyも同じ`Dockerfile.caddy`からビルドするため、同じ変更が入る |
+| postgresイメージ | 受容期限（2026-11-24 UTC）が切れ、`Production Docker smoke`と`Windows PowerShell compatibility`が、イメージを検査する前の受容記録の検証で停止していた。`gosu`のGo stdlib由来30件（新規4件を含む）を、`govulncheck`のバイナリ解析と`go list -deps`でCVE単位に評価し直した。`busybox`のCVE-2026-124747は、`wget`を実行しないため版を限定して受容する。期限はどちらも2027-01-26（UTC） |
+| `scripts/scan-image.ps1` | パスだけで限定した受容に、評価したファイルのSHA256（`reviewed_files`）を必須にした。イメージ内の実物と一致しないか確認できなければ、そのイメージの受容を適用せずに検査する。以前は、`gosu`が別のバイナリに替わっても同じパスなら再評価なしで受容が効いていた。`purls`には版の指定を必須にした。省くとTrivyが全バージョンを受容する |
 
 ## v0.1.0 — MVP初回リリース
 

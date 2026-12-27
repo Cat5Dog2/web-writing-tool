@@ -1,0 +1,18 @@
+{
+  "reviewed_files": [
+    {
+      "path": "usr/local/bin/example",
+      "sha256": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-00000",
+      "paths": [
+        "usr/local/bin/example"
+      ],
+      "statement": "Fixture for scripts/scan-image.ps1 -SelfTest. Not a real acceptance.",
+      "expired_at": "2099-01-01T00:00:00Z"
+    }
+  ]
+}

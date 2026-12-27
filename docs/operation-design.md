@@ -231,13 +231,13 @@ ASP.NET CoreのCookie認証や一部トークン保護に必要なData Protectio
 
 | タイミング | 方針 |
 | --- | --- |
-| 開発 | `scripts/db-migrate.ps1`。ローカルツールマニフェストの`dotnet-ef 10.0.8`を使用 |
+| 開発 | `scripts/db-migrate.ps1`。ローカルツールマニフェストの`dotnet-ef 10.0.16`を使用 |
 | 本番 | デプロイ手順内で明示実行 |
 | 自動適用 | MVPでは避ける。起動時自動適用は小規模運用のみ検討 |
 | ロールバック | DBバックアップ取得後に実施 |
 
 本番マイグレーション前には必ずDBバックアップを取得する。
-本番Composeでは`production-compose.ps1 -ComposeCommand '--profile tools run --rm migrate'`を使用し、リポジトリのローカルツールマニフェストで`dotnet-ef 10.0.8`へ固定する。appコンテナへSDKやEF CLIは含めない。
+本番Composeでは`production-compose.ps1 -ComposeCommand '--profile tools run --rm migrate'`を使用し、リポジトリのローカルツールマニフェストで`dotnet-ef 10.0.16`へ固定する。appコンテナへSDKやEF CLIは含めない。
 
 ## 9. BackgroundService運用
 

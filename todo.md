@@ -748,6 +748,21 @@
   - 検証: 修正前のmigrateスキャンでHIGH 1件と終了コード1を再現した。イメージ内で`libbrotli1`に依存するのは`libcurl4t64`（curl）と`libcurl3t64-gnutls`（git）だけで、`libSystem.IO.Compression.Native`はlibcとlibmしかリンクせず、`/usr/share/dotnet`と`/usr/share/powershell`に`libbrotli`を読み込むファイルは無いことを確認した（唯一の一致はNativeAOT用の静的ライブラリ一覧）。ログインシェルのprofile、SDKのMSBuildターゲット、リポジトリのプロジェクトにcurl / gitの実行は無い。appの`aspnet`ベースには`libbrotli1`が無い。修正後はPowerShell 5.1の受容検証・セルフテストとmigrateのゲートが成功し、receiptを生成した。purlの版を1.1.0-2build1へ一時的に変えるとゲートが失敗することも確認した。
   - コマンド: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/scan-image.ps1 -ValidateOnly -SelfTest`、`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/scan-image.ps1 -ComposeProfile tools -ServiceName migrate -ScanReceiptOutputPath <一時パス>`。pwsh 7での検証、app・postgres・caddyの再スキャン、Migrationの実行、GitHub Actionsの再実行、本番反映は未実施。
 
+## 17.7 夜間CIの連続失敗の修正（2026-12-27）
+
+- [x] `T-1370` 依存パッケージ、ベースイメージ、受容記録を更新し、2026-11-05から失敗し続けていたCIを復旧する。
+  - 対象: `*.csproj`, `packages.lock.json`, `.config/dotnet-tools.json`, `global.json`, `Dockerfile`, `Dockerfile.dev`, `Dockerfile.caddy`, `docker-compose.yml`, `security/trivy`, `docs`, `RELEASE_NOTES.md`
+  - 原因: 複数の失敗が重なり、後の失敗が前の失敗を隠していた。(1) 2026-11-05から、aptのCVE-2026-109518など上流イメージの新規HIGHで`Production Docker smoke`が失敗。(2) 2026-11-08から、`ubuntu-latest`のUbuntu 26.04への切り替えにより、Playwright 1.56.0がChromiumをインストールできず`E2E smoke`が失敗。(3) 2026-11-17にSDK、2026-11-24にpostgresとcaddyの受容期限が切れ、イメージスキャンの前に停止。以後は新しい指摘もE2Eの失敗も表に出なくなった。(4) 2026-12-10に公開された.NETの勧告（GHSA-fq9x-gv3c-8fxr、GHSA-47j5-f64q-w7xc）でNuGetの検査が失敗。
+  - 完了条件: 修正版のあるものは更新で解消し、不要になった受容を消す。残る受容はCVE単位で到達性を評価し直し、対象と期限を限定する。検査の基準とステップは変えない。NuGetの検査、app / postgres / caddy / sdkのイメージゲート、既存テストがすべて通る。
+  - 検証: NuGetの脆弱性0件。4イメージのゲート成功（appとcaddyは受容なし）。受容の版を1つずらすとSDKとpostgresのゲートが失敗することを確認。単体148件、結合125件、E2E 51件（WindowsとUbuntu 26.04コンテナの両方）、性能テスト、Format、Slopwatch、lockファイル、受容記録のセルフテスト（PowerShell 5.1と7）が成功。CIの`Production Docker smoke`と`External Caddy topology`の手順をローカルで実行し、Migration 6件、ヘルスチェック、外部からの`/health/ready`の404、PostgreSQLの隔離を確認した。Caddyは2.11.4と2.11.9を同じCaddyfileで動かして比較し、差を`docs/ci-cd-design.md` 9.1へ記録した。
+  - コマンド: `docs/ci-cd-design.md`「SDKイメージのdigest更新」の手順と、`.github/workflows/ci.yaml`の各ステップ。検証はGit管理対象だけのクリーンなクローンで行った。GitHub Actionsの実行と本番反映は未実施。
+- [x] `T-1371` パスだけで限定した受容が、差し替わった別のバイナリへ適用されないようにする。
+  - 対象: `scripts/scan-image.ps1`, `security/trivy`, `docs/ci-cd-design.md`, `docs/test-design.md`, `RELEASE_NOTES.md`
+  - 原因: `T-1370`のレビューで判明した。`gosu`の受容30件は`paths`だけで限定しており、`gosu` 1.19と1.20はハッシュが違うのに、どちらにも適用された。両方ともGo 1.24.6製なので、`purls`でGoの版を限定しても区別できない。
+  - 完了条件: `purls`の無い受容に、評価したファイルのSHA256（`reviewed_files`）を必須にする。イメージ内の実物と違うか確認できなければ、そのイメージの受容を適用せずにゲートを実行する。SDKの受容がdigestの変更で必ず失効するという誤った説明も直す。`purls`には版の指定を必須にする（省くとTrivyが全バージョンに一致させる）。
+  - 検証: 最新の`postgres:16-alpine`の`gosu`だけを1.19へ差し替えたイメージで、変更前の条件は終了コード0、変更後は1になることを確認した。4イメージのゲート、`-DockerSelfTest`、`-ValidateOnly -SelfTest`（PowerShell 5.1と7）、`scripts/test-production-compose.ps1`（同）、Slopwatchが成功。照合や検証を壊した10通りの変更は、すべてセルフテストが検出した。`security/trivy/README.md`のハッシュ取得手順は、同名コンテナがある場合、作成の失敗、取り出しの失敗でも、既存のコンテナを消さず、作ったコンテナを残さないことを確認した。
+  - コマンド: `scripts/scan-image.ps1 -Build`、`scripts/scan-image.ps1 -ComposeProfile tools -ServiceName migrate`、`scripts/scan-image.ps1 -DockerSelfTest`、`scripts/scan-image.ps1 -ValidateOnly -SelfTest`
+
 ## 18. Codex向け実装プロンプト例
 
 ### 18.1 1タスク実装

@@ -566,7 +566,7 @@ Issue単位でmainから作業ブランチを切り、PR作成時にCIを実行�
 | `SEC-019` | CSPモード未定義値 | 起動時に失敗する。ヘッダーが黙って欠落しない |
 | `SEC-020` | `/health/ready`の公開遮断 | 非privateな送信元からは404、`/health/live`は200 |
 
-| `SEC-021` | 脆弱性受容記録の書式 | `statement`、`expired_at`、`paths`/`purls`が揃い、期限切れがない |
+| `SEC-021` | 脆弱性受容記録の書式と対象ファイル | `statement`、`expired_at`、`paths`/`purls`が揃い、期限切れがない。`paths`だけの受容は、評価したファイルのSHA256がイメージ内の実物と一致するときだけ適用される |
 | `SEC-022` | スキャン済みイメージの固定起動 | Composeスコープを後から変える引数を拒否し、`up`対象の全サービスをimage IDで照合し、早期失敗でも古いmanifestを残さない |
 | `SEC-023` | Migrationスキャンreceipt | migrateだけを記録し、期限切れ、別digest、不正image ID、scanner/DB metadata欠落を拒否して単回使用する |
 
@@ -577,12 +577,16 @@ Issue単位でmainから作業ブランチを切り、PR作成時にCIを実行�
 
 `SEC-021`は`scripts/scan-image.ps1 -ValidateOnly -SelfTest`で検証する。検証ロジックはこのスクリプトだけが
 持ち、C#側へ複製しない。片方だけ退行しても気付けなくなるためである。`-SelfTest`は
-`security/trivy/testdata`のフィクスチャを使い、正常系3件と異常系7件を確認する。
+`security/trivy/testdata`のフィクスチャを使い、正常系4件と異常系12件を確認する。
 
 | 区分 | 内容 |
 | --- | --- |
-| 正常系 | `paths`指定、`purls`のみ指定、`statement`本文にエスケープされた`expired_at`がある場合 |
-| 異常系 | `id`欠落、`statement`欠落、対象（`paths`/`purls`）欠落、`expired_at`欠落、非RFC3339、期限切れ、エントリー外に`expired_at`キー |
+| 正常系 | `paths`と`reviewed_files`、`purls`のみ指定、`paths`と`purls`の併用（`reviewed_files`は不要）、`statement`本文にエスケープされた`expired_at`がある場合 |
+| 異常系 | `id`欠落、`statement`欠落、対象（`paths`/`purls`）欠落、`expired_at`欠落、非RFC3339、期限切れ、エントリー外に`expired_at`キー、`purls`の版指定なし、`paths`だけで`reviewed_files`なし、`reviewed_files`のパス欠落、どのエントリーも指さないパス（大文字小文字の違いを含む）、SHA256の書式不正 |
+
+`-SelfTest`は続けて、Dockerの代わりの記録器で照合の流れを確認する。ファイルが一致すれば受容を渡し、内容の違い、
+読み取り失敗、コンテナ作成失敗のどれでも渡さない。コンテナの削除に失敗したらスキャンを失敗させる。実際の
+イメージに対する判定は、`docker-production`ジョブの`-DockerSelfTest`が確認する。
 
 日時の書式検証はJSONの生テキストに対して行うため、エントリー外に`expired_at`キーがあると
 エントリーとの対応がずれる。推測せず失敗させる。
