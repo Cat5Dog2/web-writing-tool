@@ -22,36 +22,95 @@ JSONはYAMLの部分集合なのでTrivyはそのまま読める。PowerShellが
 | フィールド | 必須 | 内容 |
 | --- | --- | --- |
 | `id` | 必須 | CVE IDまたはGHSA ID |
-| `paths` または `purls` | どちらか必須 | 対象を限定する。同じCVEが同一イメージの別バイナリや別パッケージに出た場合に、それまで抑制しないため |
+| `paths` または `purls` | どちらか必須 | 対象を限定する。同じCVEが同一イメージの別バイナリや別パッケージに出た場合に、それまで抑制しないため。`purls`は1件ごとに`@<版>`が必須 |
 | `statement` | 必須 | 到達性の評価と、修正できない理由 |
 | `expired_at` | 必須 | RFC3339。将来日付であること。過ぎるとゲートが再び失敗する |
 
 `statement`はCVE単位の到達性評価を書く。「TLS終端だけだから」のような、対象コンポーネント全体を
 まとめた説明にしない。実際にその脆弱性の経路へ到達しうるかを書く。
 
+`purls`の版を省くと、Trivyはそのパッケージの全バージョンに一致させる。`pkg:apk/alpine/busybox@`のように版が空の場合と、
+`pkg:apk/alpine/busybox?distro=3.25.1`のように修飾子しか無い場合も同じである。評価していない版まで受容しないよう、
+どれも検証で失敗させる。
+
+### 評価したファイルの記録（`reviewed_files`）
+
+`purls`を付けず`paths`だけで限定するエントリーは、評価したファイルのSHA256をファイル先頭の`reviewed_files`へ
+記録する。無ければ検証で失敗する。
+
+```json
+"reviewed_files": [
+  { "path": "usr/local/bin/gosu", "sha256": "<sha256sumが出す小文字64桁>" }
+]
+```
+
+Trivyはパスとパッケージの版しか照合しないため、パスだけの受容は、そこにあるファイルが別物に替わっても効き続ける。
+`gosu`は1.19も1.20もGo 1.24.6製で同じ30件が出るので、`purls`でGoの版を限定しても区別できない。
+
+`scripts/scan-image.ps1`はゲートの直前に、イメージ内の実物と記録を照合する。1つでも違うか確認できなければ、
+**そのイメージの受容を1件も適用せずに**ゲートを実行する。新しいイメージにHIGH / CRITICALが無ければ通り、
+あれば止まる。`reviewed_files`はこのスクリプト独自のキーで、Trivyは無視する。
+
+SHA256は、到達性を評価したバイナリそのものから取る。照合に失敗したときにログへ出る値を書き写すだけでは、
+評価したことにならない。`scripts/scan-image.ps1`で最新のイメージを取得した後に、次で取り出す。
+
+```powershell
+& {
+    New-Item -ItemType Directory -Force artifacts | Out-Null
+    $containerId = docker create --pull never --network none postgres:16-alpine true
+    if ($LASTEXITCODE -ne 0) { throw 'docker create failed' }
+    try {
+        docker cp --follow-link "${containerId}:/usr/local/bin/gosu" artifacts/gosu
+        if ($LASTEXITCODE -ne 0) { throw 'docker cp failed' }
+        (Get-FileHash artifacts/gosu -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    finally {
+        docker rm --volumes $containerId | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "docker rm failed: $containerId" }
+    }
+}
+```
+
+コンテナに名前を付けず、作成時に返ったIDだけを削除する。固定の名前を使うと、同名のコンテナが既にあったときに、
+そのコンテナのファイルからハッシュを取ったうえ、コンテナと匿名ボリュームまで消してしまう。
+
 ## 現在の受容内容
 
 | イメージ | 対象 | 概要 |
 | --- | --- | --- |
-| `postgres:16-alpine` | `usr/local/bin/gosu` | Go stdlib由来26件。エントリーポイントでrootを降りるためだけに実行され、ソケットを開かず非信頼入力も読まない |
-| `web-writing-tool-caddy` | `github.com/go-jose/go-jose/v3` v3.0.5 | CVE-2026-116587の1件。修正版が無い。クライアントのJWKを解析するのはACMEサーバー（`acme_server`）だけで、この構成では設定していない |
-| `mcr.microsoft.com/dotnet/sdk` | `libbrotli1` 1.1.0-2build2 | CVE-2026-111497の1件。Ubuntuは1.1.0-2ubuntu0.1で修正済みだが、最新の`sdk:10.0`も固定中のdigestのままで、上流の再ビルド待ち。システムのbrotliを読み込むのはcurlとgitのlibcurlだけで、migrateはどちらも実行しない |
+| `postgres:16-alpine` | `usr/local/bin/gosu` | Go stdlib由来30件。29件は対象パッケージが`gosu`にリンクされておらず、残る1件（CVE-2026-39822）も該当関数が入っていない |
+| `postgres:16-alpine` | `busybox` / `busybox-binsh` / `ssl_client` 1.38.0-r9 | CVE-2026-124747の1件。`wget`のFTP再開処理だけの問題で、このコンテナは`wget`を実行しない。Alpineは修正済みで、上流イメージの再ビルド待ち |
+| `mcr.microsoft.com/dotnet/sdk` | `dotnet-user-jwts`同梱の`Microsoft.Bcl.Cryptography` 10.0.2 | CVE-2026-128145の1件。migrateが起動しない開発用コマンドの同梱物。最新のSDK 10.0.405でも10.0.2のまま |
 
-2026-10-10の再評価では、最新の`postgres:16-alpine`をpullしても`gosu 1.19`（Go 1.24.6ビルド）が残った。
-追加した3件はそれぞれ、HTTPのRangeヘッダー処理（CVE-2026-78667）、HTTP/2のSETTINGS処理
-（CVE-2026-78669）、TLSのECH拡張解析（CVE-2026-97031）に限られる。
-[gosuの実装](https://github.com/tianon/gosu/blob/1.19/main.go)はユーザーを変更して`exec`するだけで、
-HTTPサーバー・クライアントもTLSハンドシェイクも実行しないため、各経路へ到達しない。
-上流Dockerfileはgosuのリリースバイナリを取得するため、`apk upgrade`でも置換できない。
-対象を`usr/local/bin/gosu`に限定し、既存の再評価期限と同じ`2026-11-24T00:00:00Z`まで受容する。
-各CVEの条件と修正版は[Goの公式告知](https://groups.google.com/g/golang-announce/c/U2fTuyDJznI)を参照。
+期限は、SDKが`2027-01-19T00:00:00Z`（2027-01-12に予定される.NETの月例更新の1週間後）、postgresが
+`2027-01-26T00:00:00Z`である。appとcaddyに受容は無い。
 
-2026-10-28には、Go 1.26.10 / 1.27.3で修正されたCVE-2026-111943（`crypto/x509`、
-[Go issue 82345](https://go.dev/issue/82345)）が`gosu`に出た。運用上の懸念がある一部の中間CA証明書を経由する
-チェーンを、証明書検証が信頼してしまう問題である。`gosu`はTLSハンドシェイクも証明書検証も行わないため、
-受け入れうるチェーンがそもそも存在しない。`gosu 1.20`は2026-10-25に公開されたが、上流の
-`postgres:16-alpine`のDockerfileは2026-10-28時点でも`GOSU_VERSION 1.19`のままである。
-同じく`usr/local/bin/gosu`に限定し、`2026-11-24T00:00:00Z`まで受容する。受容は合計26件になった。
+### postgres（2026-12-27の再評価）
+
+最新の`postgres:16-alpine`（2026-12-16作成、Alpine 3.25.1）は`gosu 1.20`へ上がったが、`gosu 1.20`も
+Go 1.24.6でビルドされているため、Go stdlibの指摘は消えない。
+[gosuの方針](https://github.com/tianon/gosu/blob/1.20/SECURITY.md)では、`gosu`が使わないパッケージのCVEを理由に
+再ビルドしない。`gosu`はリリースバイナリなので、`apk upgrade`でも置換できない。
+
+これまでの22件は同じ文面の使い回しだったため、30件すべてを次の方法で評価し直し、CVE単位で書き直した。
+
+- イメージから取り出した`gosu`を`govulncheck -mode=binary`（v1.11.0、2026-12-16更新のDB）で調べた。脆弱な関数が
+  入っているという検出（symbolレベル）は0件だった。
+- `gosu 1.20`のソースを、バイナリと同じGo 1.24.6・`CGO_ENABLED=0`で`go list -deps`にかけた。`net`、`net/http`、
+  `net/url`、`net/mail`、`crypto/tls`、`crypto/x509`、`encoding/asn1`、`encoding/xml`、`html/template`、`mime`は
+  いずれも依存に無い。
+- `os`だけはリンクされている。CVE-2026-39822が対象とする`os.Root`系の関数は入っておらず、ソースも使っていない。
+
+CVE-2026-124747は、`wget -c`でFTPサーバーから再開ダウンロードするときのヒープ書き込みである。エントリーポイント、
+ヘルスチェック（`pg_isready`）、Compose定義のどれも`wget`を呼ばない。Alpine 3.25のリポジトリには修正版があるが、
+`postgres:16-alpine`も土台の`alpine:3.25`も1.38.0-r9のままで、`16-alpine3.24`はHIGHがさらに2件多い。
+`purls`を1.38.0-r9に限定したので、イメージが再ビルドされて版が変われば受容は効かなくなる。
+
+`gosu`の30件は、評価したlinux/amd64の`gosu 1.20`のSHA256を`reviewed_files`へ記録した。上流が`gosu`を差し替えると、
+期限前でも受容が外れて再評価になる。`gosu`は配布済みのリリースバイナリなので、イメージが再ビルドされただけでは変わらない。
+
+再評価では同じ2つのコマンドをやり直し、新しいCVEの対象パッケージが依存に入っていないかを確認する。
+`gosu`が替わっていたら、新しいバイナリで評価してから`sha256`を書き換える。
 
 digest固定したベースの指摘を、Dockerfileの`apt-get upgrade`ではなく受容で扱う理由は
 [docs/ci-cd-design.md](../../docs/ci-cd-design.md) 9.2を参照。
@@ -71,49 +130,40 @@ SDK 10.0.400の同梱PowerShell 7.6.4にあった`System.Security.Cryptography.X
 SDK 10.0.401がPowerShell 7.6.6（同 10.0.10）を同梱したことで既に解消している。
 `scripts/scan-image.ps1`は中身が空の受容ファイルを拒否するので、受容が0件になったらファイルごと消す。
 
-2026-10-29には、`779ee0b`のscheduleのCIで`Production Docker smoke`が、migrateの`libbrotli1` 1.1.0-2build2に
-出たCVE-2026-111497（HIGH、Brotliデコーダーの範囲外書き込み、CISA KEV掲載）で失敗した。
-[UbuntuのCVE情報](https://ubuntu.com/security/cves/CVE-2026-111497.json)の修正版は1.1.0-2ubuntu0.1
-（USN-8956-1、2026-10-26公開）だが、`sdk:10.0`、`sdk:10.0-noble`、`sdk:10.0.403`はいずれも固定中のdigest
-（2026-10-26作成）を指したままで、digest更新では解消できない。appの実行基盤の`aspnet`には`libbrotli1`自体が無い。
+### SDK（2026-12-27の再評価）
 
-イメージ内で`libbrotli1`に依存するのは、curlコマンドが使う`libcurl4t64`と、gitのHTTPS転送が使う
-`libcurl3t64-gnutls`だけである。.NETはbrotliを`libSystem.IO.Compression.Native`へ静的に組み込んでおり、
-このライブラリはlibcとlibmしかリンクしない。`/usr/share/dotnet`と`/usr/share/powershell`にも、
-`libbrotlidec`を名前で読み込むファイルは無い。migrateはlocked restore、tool restore、`dotnet-ef database update`を
-実行するだけで、curlもgitも起動しない。SDKとこのリポジトリのMSBuildターゲットも、ログインシェルのprofileも
-これらを呼ばない。そのため`purls`を1.1.0-2build2に限定して`sdk.trivyignore.yaml`で受容した。
-CISA KEV掲載のため、期限は通常の再評価日ではなく、2026-11-10（11月のPatch Tuesday）に予定される
-.NETの月例更新の1週間後の`2026-11-17T00:00:00Z`とした。修正版を含むdigestへ動かしたらファイルごと消す。
+SDK 10.0.405 / ASP.NET Core 10.0.16（2026-12-24作成）へ固定digestを更新した。`libbrotli1`が修正版の
+1.1.0-2ubuntu0.1になり、CVE-2026-111497の受容を消した。
+
+代わりに、`dotnet-user-jwts`に同梱された`Microsoft.Bcl.Cryptography` 10.0.2のCVE-2026-128145が出た。修正版は
+10.0.16だが、10.0系で最新のSDK 10.0.405が10.0.2を同梱しているため、digest更新では解消できない。このパッケージを
+参照する`deps.json`はイメージ内でこの1つだけで、共有フレームワークは修正済みの10.0.16である。
+`dotnet-user-jwts`は開発用のテストJWTを作るコマンドで、`dotnet user-jwts`と打ったときだけ起動する。migrateの
+locked restore、tool restore、`dotnet-ef database update`は起動しない。`paths`をその`deps.json`、`purls`を10.0.2に
+限定した。対象のパスかパッケージの版が変わると、受容は効かなくなる。パスにはSDKの版が入るため、SDKの版を上げた
+ときはこれに当たる。digestだけが変わったとき（同じSDKの版のままOSパッケージが更新された場合など）は、受容が
+そのまま効く。Trivyも`scripts/scan-image.ps1`もdigestを照合しないためで、digestを更新したら必ず再評価する。
+
+### caddy（2026-12-27の再評価）
 
 `caddy`は、公開イメージのバイナリがGo 1.26.3ビルドで、インターネットから到達可能な
 TLSのKeyUpdate DoS（CVE-2026-56862）を含んでいたため、修正版Goでビルドし直す
 [Dockerfile.caddy](../../Dockerfile.caddy) へ切り替えてHIGH / CRITICALを0件にした。
 2026-10-08（UTC）公開のHTTP/TLS指摘も受容せず、Go 1.27.2と`x/net v0.60.0`への更新で対応した。
 
-2026-10-28の再評価で、修正版のある3件はすべて更新で解消した。Go 1.27.3（CVE-2026-111943）、
-`go-jose/v4` v4.1.6（CVE-2026-116587、
-[GHSA-mgcc-cww5-fp2q](https://github.com/advisories/GHSA-mgcc-cww5-fp2q)）、
-`klauspost/compress` v1.18.7（CVE-2026-63209、
-[GHSA-259r-337f-4rfw](https://github.com/advisories/GHSA-259r-337f-4rfw)）である。
-CVE-2026-116587は`go-jose/v3`にも出たが、v3には修正版が無い。v3は`caddypki`と`caddytls`から
-smallstepの`go.step.sm/crypto/jose`経由でリンクされ、smallstepの最新版（`go.step.sm/crypto` v0.91.1）も
-Caddyのmainブランチもv3.0.5を要求するため、固定では外せない。
+2026-12-27に、唯一の受容だった`go-jose/v3`のCVE-2026-116587を依存の更新で解消し、
+`web-writing-tool-caddy.trivyignore.yaml`を削除した。`go-jose/v3`を要求していたsmallstepが、
+`smallstep/certificates` v0.31.0と`go.step.sm/crypto` v0.96.0でv4へ移ったためである。Caddy 2.11.4はこの組み合わせで
+コンパイルできないので、Caddyを2.11.9へ上げた。詳細は[docs/ci-cd-design.md](../../docs/ci-cd-design.md) 9.1を参照。
 
-そのため、Caddyで初めての受容記録として`web-writing-tool-caddy.trivyignore.yaml`を置いた。
-脆弱な経路は、攻撃者が渡したRSA鍵入りのJWKを解析する処理である。このバイナリでリクエスト由来のJWKを
-解析するのは、`acme_server`ハンドラーが公開するACMEサーバーAPI（`smallstep/certificates/acme/api`）だけである。
-このリポジトリのCaddyfileにも、wwt-seo-infraの共通Caddyfileにも`acme_server`は無い。`tls internal`のローカルCAは
-設定にある名前へ署名するだけで、リクエストからJWKを読まない。公開証明書を取得するACMEクライアントacmezは
-go-joseを使わない。共通Caddyは`admin off`で、このリポジトリのCaddyの管理APIもコンテナ内のlocalhostにしか
-bindしないため、実行中にACMEサーバーを追加されることもない。`purls`はv3.0.5に限定し、`2026-11-24T00:00:00Z`まで受容する。
-
-ファイル名は、CIと`docker-compose.yml`が使うイメージ名`web-writing-tool-caddy`から決まる。wwt-seo-infraは
-同じ`Dockerfile.caddy`から共通Caddyをビルドし、このリポジトリ名のタグでスキャンするため、同じ受容が適用される。
+受容が必要になったときのファイル名は、CIと`docker-compose.yml`が使うイメージ名から
+`web-writing-tool-caddy.trivyignore.yaml`になる。wwt-seo-infraは同じ`Dockerfile.caddy`から共通Caddyをビルドし、
+このリポジトリ名のタグでスキャンするため、受容も、受容が無いことも、共通Caddyへそのまま適用される。
 
 ## 再トリアージ
 
 1. `scripts/scan-image.ps1` のレポート出力で、現在の指摘と修正版の有無を確認する。
 2. 上流イメージの更新で解消していれば、該当エントリーを削除する。
 3. 解消していなければ、CVE単位で到達性を評価し直し、`statement`と`expired_at`を書き直す。
+   `reviewed_files`のファイルが替わっていれば、新しいファイルを評価したうえで`sha256`も書き換える。
 4. 到達しうると判断したら、受容せずイメージの差し替えか自前ビルドで対応する。`Dockerfile.caddy`が前例。

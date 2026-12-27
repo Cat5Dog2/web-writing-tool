@@ -28,6 +28,10 @@
 # The gate does NOT pass --ignore-unfixed. A finding without an upstream fix still fails until it
 # is triaged into security/trivy/<image>.trivyignore.yaml. Trivy treats statement and expired_at
 # as optional, so this script enforces them before handing the file over. See security/trivy/README.md.
+#
+# Trivy matches an entry on a path or a package version, never on the file's contents. An entry that
+# names only a path therefore has to record the SHA256 of the file that was assessed, and this script
+# compares it with the file in the image. If they differ, none of that image's acceptances are applied.
 param(
     [string] $AppImage = 'web-writing-tool-app:local',
     [string[]] $ComposeFile = @('docker-compose.yml'),
@@ -262,6 +266,68 @@ $Rfc3339Pattern = '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2
 # only for the remaining fields.
 $ExpiredAtPattern = '"expired_at"\s*:\s*"(?<value>[^"]*)"'
 
+# The files whose contents an acceptance was reasoned from, as { path, sha256 }. Trivy ignores the
+# key, so it can live in the acceptance file next to the entries it belongs to. Callers wrap the
+# result in @(): PowerShell unrolls an empty array to nothing on return.
+function Get-ReviewedFiles {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    return @($document.reviewed_files | Where-Object { $null -ne $_ })
+}
+
+# Trivy reads a package URL that names no version as one that matches every version, so an entry
+# written that way would go on suppressing its CVE in releases nobody assessed. "name@" and
+# "name?distro=x" match every version as well. Qualifiers and subpath are cut off first because
+# either may hold an "@" of its own, and only the last path segment counts because an npm scope
+# starts with one.
+function Test-PurlHasVersion {
+    param([string] $Purl)
+
+    $withoutQualifiers = ($Purl -split '[?#]')[0]
+    return ($withoutQualifiers -cmatch '^pkg:.+/[^/@\s]+@[^/@\s]+$')
+}
+
+# -c operators throughout: container paths are case-sensitive, and PowerShell compares without case
+# by default.
+function Test-ReviewedFileRecords {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [object[]] $Entries
+    )
+
+    $reviewedFiles = @(Get-ReviewedFiles -Path $Path)
+    foreach ($file in $reviewedFiles) {
+        if ([string]::IsNullOrWhiteSpace($file.path)) {
+            throw "$Path has a reviewed_files record without a path."
+        }
+
+        if ($file.sha256 -cnotmatch '^[0-9a-f]{64}$') {
+            throw "$Path reviewed file $($file.path) has no valid sha256. Use the 64 lowercase hex digits sha256sum prints."
+        }
+
+        if (@($Entries | Where-Object { @($_.paths) -ccontains $file.path }).Count -eq 0) {
+            throw "$Path reviewed file $($file.path) is not named by any entry. Remove the record with the acceptance it belonged to."
+        }
+    }
+
+    # An entry that also carries purls is tied to a package version - Test-IgnoreFile refuses a purl
+    # without one - so it is left alone here. One that has only paths is tied to nothing but a
+    # location, and that is what this rule closes.
+    $reviewedPaths = @($reviewedFiles | ForEach-Object { $_.path })
+    foreach ($entry in $Entries) {
+        if (@($entry.purls).Where({ -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+            continue
+        }
+
+        foreach ($entryPath in @($entry.paths)) {
+            if ($reviewedPaths -cnotcontains $entryPath) {
+                throw "$Path entry $($entry.id) is scoped by path alone, but reviewed_files has no sha256 for $entryPath. Record the file the assessment was made on."
+            }
+        }
+    }
+}
+
 function Test-IgnoreFile {
     param([string] $Path)
 
@@ -286,6 +352,12 @@ function Test-IgnoreFile {
         $hasPurls = @($entry.purls).Where({ -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0
         if (-not $hasPaths -and -not $hasPurls) {
             throw "$Path entry $id has neither paths nor purls. Scope the exception to the affected component."
+        }
+
+        foreach ($purl in @($entry.purls | Where-Object { $null -ne $_ })) {
+            if (-not (Test-PurlHasVersion -Purl $purl)) {
+                throw "$Path entry $id has a purl without a version: '$purl'. Trivy would match every version of that package."
+            }
         }
 
         if ([string]::IsNullOrWhiteSpace($entry.expired_at)) {
@@ -326,6 +398,8 @@ function Test-IgnoreFile {
         }
     }
 
+    Test-ReviewedFileRecords -Path $Path -Entries $entries
+
     Write-Output "Validated $([System.IO.Path]::GetFileName($Path)): $($entries.Count) accepted finding(s)."
 }
 
@@ -336,15 +410,22 @@ function Invoke-SelfTest {
     $expectations = [ordered]@{
         'valid.json'                       = $null
         'purls-only.json'                  = $null
+        # A package version already ties the entry down, so no file hash is asked for.
+        'paths-and-purls.json'             = $null
         # Escaped quotes inside a statement must not be mistaken for a key.
         'escaped-expiry-in-statement.json' = $null
         'missing-id.json'        = 'without an id'
         'missing-statement.json' = 'has no statement'
         'missing-scope.json'     = 'neither paths nor purls'
         'missing-expiry.json'    = 'has no expired_at'
+        'purl-without-version.json'        = 'has a purl without a version'
         'bare-date-expiry.json'  = 'non-RFC3339'
         'expired.json'           = 'expired on'
         'stray-expiry.json'      = 'expired_at value(s) in text but'
+        'missing-reviewed-file.json'       = 'scoped by path alone'
+        'reviewed-file-other-case.json'    = 'is not named by any entry'
+        'reviewed-file-without-path.json'  = 'record without a path'
+        'malformed-reviewed-sha256.json'   = 'has no valid sha256'
     }
 
     # Guards against a fixture that no expectation covers, and against an expectation whose entry
@@ -860,6 +941,89 @@ function New-TrivyScanArguments {
     )
 }
 
+# Reads files out of the image without running anything from it: the container is created and never
+# started, so the image's own code cannot influence the answer. Starting one just to call sha256sum
+# would ask the image under inspection to vouch for itself. --pull never and the image ID keep it on
+# the image that was exported.
+function New-ReviewedFileContainerArguments {
+    param(
+        [Parameter(Mandatory)] [string] $ContainerName,
+        [Parameter(Mandatory)] [string] $ImageId
+    )
+
+    # Docker refuses to create a container for an image that declares no command, so one is named. It
+    # is never executed.
+    return @('create', '--pull', 'never', '--network', 'none', '--name', $ContainerName, $ImageId, 'true')
+}
+
+# --volumes because creating a container also creates the anonymous volumes its image declares.
+# postgres declares one, so without this every scan would leave an empty volume on the host.
+function New-ReviewedFileCleanupArguments {
+    param([Parameter(Mandatory)] [string] $ContainerName)
+
+    return @('rm', '--force', '--volumes', $ContainerName)
+}
+
+# True only when every reviewed file is in the image with the recorded contents. A file that is gone
+# or cannot be read counts as a difference: the caller then gates without the acceptances, which is
+# the strict answer, so nothing here has to tell a missing file from a Docker error.
+function Test-ReviewedFiles {
+    param(
+        [Parameter(Mandatory)] [string] $ImageId,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $ReviewedFiles,
+        [Parameter(Mandatory)] [string] $ScanDirectory,
+        [Parameter(Mandatory)] [scriptblock] $DockerInvoker
+    )
+
+    if ($ReviewedFiles.Count -eq 0) {
+        return $true
+    }
+
+    $containerName = 'scan-image-reviewed-' + [guid]::NewGuid().ToString('N')
+    $copyPath = Join-Path $ScanDirectory $containerName
+    $exitCode = & $DockerInvoker (New-ReviewedFileContainerArguments -ContainerName $containerName -ImageId $ImageId)
+    if ($exitCode -ne 0) {
+        Write-Host "Could not open $ImageId to compare its reviewed files (exit $exitCode)."
+        return $false
+    }
+
+    $allMatch = $true
+    try {
+        foreach ($file in $ReviewedFiles) {
+            $actual = 'unreadable'
+
+            # --follow-link resolves a symlink inside the container. Copied as a link it would be
+            # resolved on this host instead, and the hash would be of one of the host's own files.
+            $exitCode = & $DockerInvoker @('cp', '--follow-link', "$($containerName):/$($file.path)", $copyPath)
+            if ($exitCode -eq 0 -and (Test-Path -LiteralPath $copyPath -PathType Leaf)) {
+                $actual = (Get-FileHash -LiteralPath $copyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+
+            if (Test-Path -LiteralPath $copyPath) {
+                Remove-Item -LiteralPath $copyPath -Recurse -Force
+            }
+
+            if ($actual -ceq $file.sha256) {
+                Write-Host "Reviewed file unchanged: $($file.path) sha256 $actual"
+            }
+            else {
+                Write-Host "Reviewed file differs: $($file.path) is sha256 $actual, assessed as $($file.sha256)"
+                $allMatch = $false
+            }
+        }
+    }
+    finally {
+        # Not best effort: a container left on the deployment host is one more thing for somebody to
+        # identify later, so failing to remove it fails the scan.
+        $exitCode = & $DockerInvoker (New-ReviewedFileCleanupArguments -ContainerName $containerName)
+        if ($exitCode -ne 0) {
+            throw "Could not remove the container $containerName (exit $exitCode). It was never started; remove it with docker rm --volumes."
+        }
+    }
+
+    return $allMatch
+}
+
 # An export is written outside every container limit, straight onto the filesystem that holds the
 # temp directory - on the deployment host, the same one the co-located application's data sits on.
 # The tar is roughly the image's uncompressed size, so the room is checked before writing rather
@@ -966,8 +1130,23 @@ function Invoke-ImageScan {
         # The same tar the report read, so the gate cannot end up judging a different export.
         $gateArguments = $trivyArguments + @('--severity', 'HIGH,CRITICAL', '--exit-code', '1')
         if (-not [string]::IsNullOrWhiteSpace($IgnorePath) -and (Test-Path -LiteralPath $IgnorePath)) {
-            Write-Host "Applying accepted risks from security/trivy/$IgnoreName"
-            $gateArguments += @('--ignorefile', "/ignore/$IgnoreName")
+            $reviewedParameters = @{
+                ImageId       = $ImageId
+                ReviewedFiles = @(Get-ReviewedFiles -Path $IgnorePath)
+                ScanDirectory = $ScanDirectory
+                DockerInvoker = $DockerInvoker
+            }
+
+            # All or nothing for the image. Dropping only the entries of the changed file would mean
+            # writing a second acceptance file at run time, and the gate would then judge by a file
+            # nobody reviewed. Gating without any still passes if the new image is clean.
+            if (Test-ReviewedFiles @reviewedParameters) {
+                Write-Host "Applying accepted risks from security/trivy/$IgnoreName"
+                $gateArguments += @('--ignorefile', "/ignore/$IgnoreName")
+            }
+            else {
+                Write-Host "NOT applying security/trivy/$IgnoreName - this image is not confirmed to hold the files it was assessed on. Re-triage it, see security/trivy/README.md."
+            }
         }
 
         Write-Host "=== Gating HIGH/CRITICAL for $Image ==="
@@ -1191,6 +1370,35 @@ function Invoke-ScannerSelfTest {
 
         Write-Output 'Scanner self test ok: no Docker socket, scan sealed with --network none, refresh has no tar in reach.'
 
+        # The rejected forms are the ones the pinned Trivy was seen to match against every version, and
+        # the ones that carry an "@" somewhere other than in front of a version.
+        $versionedPurls = @(
+            'pkg:apk/alpine/busybox@1.38.0-r9',
+            'pkg:nuget/Microsoft.Bcl.Cryptography@10.0.2',
+            'pkg:golang/github.com/go-jose/go-jose/v3@v3.0.5',
+            'pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.16?arch=amd64&distro=ubuntu-24.04',
+            'pkg:npm/%40scope/name@1.0.0'
+        )
+        foreach ($purl in $versionedPurls) {
+            Assert-ScannerSelfTest (Test-PurlHasVersion -Purl $purl) "a purl with a version was rejected: '$purl'"
+        }
+
+        $unversionedPurls = @(
+            'pkg:apk/alpine/busybox',
+            'pkg:apk/alpine/busybox@',
+            'pkg:apk/alpine/busybox?distro=3.25.1',
+            'pkg:apk/alpine/busybox?distro=x@1',
+            'pkg:golang/example.com/module#sub@1',
+            'pkg:npm/@scope/name',
+            'busybox@1.38.0-r9',
+            ''
+        )
+        foreach ($purl in $unversionedPurls) {
+            Assert-ScannerSelfTest (-not (Test-PurlHasVersion -Purl $purl)) "a purl that names no version was accepted: '$purl'"
+        }
+
+        Write-Output 'Scanner self test ok: a purl only counts as scoped when it names a version.'
+
         # The manifest decides which images a deployment starts, so its failure modes are checked
         # here rather than left to a real run. All of these are pure or filesystem-only, which is
         # why they belong in the argument-level self test and not the Docker one.
@@ -1309,10 +1517,23 @@ function Invoke-ScannerSelfTest {
         # real run only reaches when something is already wrong - are exercised every build.
         $recorded = New-Object System.Collections.Generic.List[object]
         $failAt = ''
+        $imageFileContent = 'reviewed binary'
         $fakeDocker = {
             param([string[]] $Arguments)
 
             $recorded.Add([string[]] $Arguments)
+
+            if (@('create', 'cp', 'rm') -ccontains $Arguments[0]) {
+                if ($failAt -eq $Arguments[0]) {
+                    return 1
+                }
+
+                if ($Arguments[0] -eq 'cp') {
+                    [System.IO.File]::WriteAllText($Arguments[3], $imageFileContent)
+                }
+
+                return 0
+            }
 
             if ($Arguments[0] -eq 'save') {
                 # Written even when the save is told to fail, so the partial-export case leaves
@@ -1390,6 +1611,73 @@ function Invoke-ScannerSelfTest {
         }
 
         Write-Output 'Scanner self test ok: exports use the image ID, the report and gate share one tar, and every failure path deletes it.'
+
+        # An acceptance is reasoned from one particular file, so it may only reach Trivy while the
+        # image still carries that file. The hash is that of the text the recorder writes, taken
+        # with sha256sum rather than with the function under test.
+        $ignoreName = 'self-test-image.trivyignore.yaml'
+        $ignorePath = Join-Path $workspace $ignoreName
+        $acceptance = '{ "reviewed_files": [ { "path": "usr/local/bin/example", "sha256": "ead9809cc701ba4abc21771fe02645341e7941781e4cff1a7047f2e782bd9ab9" } ] }'
+        Set-Content -LiteralPath $ignorePath -Value $acceptance
+
+        $reviewedCases = @(
+            @{ Name = 'an unchanged file'; Content = 'reviewed binary'; FailAt = ''; Applied = $true; Passed = $true; Calls = 'save run create cp rm run' },
+            @{ Name = 'a changed file, clean image'; Content = 'another binary'; FailAt = ''; Applied = $false; Passed = $true; Calls = 'save run create cp rm run' },
+            @{ Name = 'an unreadable file'; Content = 'reviewed binary'; FailAt = 'cp'; Applied = $false; Passed = $true; Calls = 'save run create cp rm run' },
+            @{ Name = 'an image that cannot be opened'; Content = 'reviewed binary'; FailAt = 'create'; Applied = $false; Passed = $true; Calls = 'save run create run' },
+            @{ Name = 'an unchanged file with a new finding'; Content = 'reviewed binary'; FailAt = 'gate'; Applied = $true; Passed = $false; Calls = 'save run create cp rm run' },
+            @{ Name = 'a changed file with findings'; Content = 'another binary'; FailAt = 'gate'; Applied = $false; Passed = $false; Calls = 'save run create cp rm run' }
+        )
+        foreach ($case in $reviewedCases) {
+            $recorded.Clear()
+            $imageFileContent = $case.Content
+            $failAt = $case.FailAt
+            $passed = Invoke-ImageScan @flowParameters -IgnoreName $ignoreName -IgnorePath $ignorePath
+            $calls = ($recorded | ForEach-Object { $_[0] }) -join ' '
+            Assert-ScannerSelfTest ($calls -ceq $case.Calls) "$($case.Name): expected the docker calls '$($case.Calls)', got '$calls'."
+
+            $gate = $recorded[$recorded.Count - 1]
+            $applied = Test-ArgumentPair -Arguments $gate -Name '--ignorefile' -Value "/ignore/$ignoreName"
+            Assert-ScannerSelfTest ($applied -eq $case.Applied) "$($case.Name): acceptances applied was $applied, expected $($case.Applied)."
+            Assert-ScannerSelfTest ($passed -is [bool] -and $passed -eq $case.Passed) "$($case.Name): the gate returned $passed, expected $($case.Passed)."
+
+            $leftovers = @(Get-ChildItem -LiteralPath $workspace -Filter 'scan-image-reviewed-*')
+            Assert-ScannerSelfTest ($leftovers.Count -eq 0) "$($case.Name): a file copied out of the image was left behind."
+        }
+
+        # Compared whole, for the reason Assert-DockerOptions gives: what must not appear here is
+        # anything that starts the container or gives it access to the host.
+        $recorded.Clear()
+        $imageFileContent = 'reviewed binary'
+        $failAt = ''
+        Invoke-ImageScan @flowParameters -IgnoreName $ignoreName -IgnorePath $ignorePath | Out-Null
+        $containerName = $recorded[2][6]
+        Assert-ScannerSelfTest ($containerName -cmatch '^scan-image-reviewed-[0-9a-f]{32}$') "the container is not named per run: '$containerName'"
+        Assert-ScannerSelfTest (($recorded[2] -join ' ') -ceq "create --pull never --network none --name $containerName $($flowParameters.ImageId) true") "the container is not created as reviewed: $($recorded[2] -join ' ')"
+        Assert-ScannerSelfTest (($recorded[3][0..2] -join ' ') -ceq "cp --follow-link $($containerName):/usr/local/bin/example") "the reviewed file is not copied as reviewed: $($recorded[3] -join ' ')"
+        Assert-ScannerSelfTest (($recorded[4] -join ' ') -ceq "rm --force --volumes $containerName") "the container is not removed together with its anonymous volumes: $($recorded[4] -join ' ')"
+
+        $failAt = 'rm'
+        $removalFailureReported = $false
+        try {
+            Invoke-ImageScan @flowParameters -IgnoreName $ignoreName -IgnorePath $ignorePath | Out-Null
+        }
+        catch {
+            $removalFailureReported = $_.Exception.Message -like 'Could not remove the container*'
+        }
+        Assert-ScannerSelfTest $removalFailureReported 'a container that could not be removed was not reported.'
+
+        # No reviewed file means nothing to open, so an acceptance tied to a package version must
+        # not create a container.
+        Set-Content -LiteralPath $ignorePath -Value '{ "vulnerabilities": [] }'
+        $recorded.Clear()
+        $failAt = ''
+        Invoke-ImageScan @flowParameters -IgnoreName $ignoreName -IgnorePath $ignorePath | Out-Null
+        $calls = ($recorded | ForEach-Object { $_[0] }) -join ' '
+        Assert-ScannerSelfTest ($calls -ceq 'save run run') "an acceptance without reviewed files made the docker calls '$calls'."
+        Assert-ScannerSelfTest (Test-ArgumentPair -Arguments $recorded[2] -Name '--ignorefile' -Value "/ignore/$ignoreName") 'an acceptance without reviewed files was not applied.'
+
+        Write-Output 'Scanner self test ok: acceptances reach Trivy only while the reviewed file is unchanged, and the container used to check is removed.'
     }
     finally {
         if (Test-Path -LiteralPath $workspace) {
@@ -1546,6 +1834,27 @@ function Invoke-ScannerDockerSelfTest {
         Assert-ScannerSelfTest ($result.ExitCode -ne 0) 'Trivy scanned an image holding a Java archive with no Java index cached instead of stopping. Java is out of scope only because that stops the run - see docs/ci-cd-design.md.'
         Assert-ScannerSelfTest ($result.Output -match 'cannot be specified on the first run') "the scan of the Java fixture failed for some reason other than the missing Java index, so it proves nothing about Java being out of scope. Trivy said: $($result.Output)"
         Write-Output 'Docker self test ok: a Java archive with no index cached stops the scan.'
+
+        # The recorder in the argument self test cannot show that docker cp hands back the bytes
+        # that are in the image, or that a created container really goes away again. The fixture
+        # image is at hand and holds one file whose contents are known here.
+        $fixtureHash = (Get-FileHash -LiteralPath (Join-Path $workspace 'test.jar') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $fixtureId = "$(& docker image inspect $fixtureTag --format '{{.Id}}')".Trim()
+        $reviewedExpectations = @(
+            @{ Name = 'the file that was put there'; Path = 'opt/test.jar'; Sha256 = $fixtureHash; Expected = $true },
+            @{ Name = 'other contents'; Path = 'opt/test.jar'; Sha256 = ('0' * 64); Expected = $false },
+            @{ Name = 'a file that is not there'; Path = 'opt/missing.jar'; Sha256 = $fixtureHash; Expected = $false },
+            @{ Name = 'a directory'; Path = 'opt'; Sha256 = $fixtureHash; Expected = $false }
+        )
+        foreach ($case in $reviewedExpectations) {
+            $reviewed = @([pscustomobject]@{ path = $case.Path; sha256 = $case.Sha256 })
+            $matched = Test-ReviewedFiles -ImageId $fixtureId -ReviewedFiles $reviewed -ScanDirectory $workspace -DockerInvoker $script:RealDockerInvoker
+            Assert-ScannerSelfTest ($matched -is [bool] -and $matched -eq $case.Expected) "the reviewed file check answered $matched for $($case.Name), expected $($case.Expected)."
+        }
+
+        $remaining = @(& docker ps --all --quiet --filter "ancestor=$fixtureTag")
+        Assert-ScannerSelfTest ($LASTEXITCODE -eq 0 -and $remaining.Count -eq 0) 'the reviewed file check left a container behind.'
+        Write-Output 'Docker self test ok: reviewed files are compared by the contents in the image, and no container is left behind.'
 
         # And the cache check has to fail on a volume a scan has written to, which is what the
         # shell command in it is for. The fixture is prepared under the same limits as everything

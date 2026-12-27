@@ -3,8 +3,8 @@
 # tracked lock files stop matching. Keep this digest, global.json, Dockerfile and the migrate service in
 # docker-compose.yml on the same SDK; docs/ci-cd-design.md "SDKイメージのdigest更新" has the procedure.
 #
-# The matching tag is 10.0 (SDK 10.0.403, ASP.NET Core 10.0.14).
-FROM mcr.microsoft.com/dotnet/sdk@sha256:de4fe90a98845d75910b9769662465c84de1a934665c431279d1382b2bddc02b
+# The matching tag is 10.0 (SDK 10.0.405, ASP.NET Core 10.0.16).
+FROM mcr.microsoft.com/dotnet/sdk@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60
 
 WORKDIR /workspace
 

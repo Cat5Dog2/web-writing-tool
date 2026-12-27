@@ -401,41 +401,40 @@ Composeが`build`を持つサービスのイメージは自前ビルドとして
 
 #### Caddyを自前ビルドする理由
 
-公開されている`caddy:2.11.4`のバイナリはGo 1.26.3ビルドで、CVE-2026-56862（GO-2026-6090）を含む。
-ハンドシェイク後のKeyUpdateメッセージを送り続けることで、TLSサーバーに鍵導出を無期限に実行させるDoSである。
-この構成のCaddyはインターネットに面するTLS終端であり、未認証のクライアントから到達できる。
-修正はGo 1.25.13 / 1.26.6 / 1.27.0以降にしかなく、再ビルドでしか取り込めない。
+公開されている`caddy:2.11.9`のバイナリはGo 1.27.3ビルドで、Go 1.27.5で修正された標準ライブラリのHIGH 5件
+（CVE-2026-97044、97048、97049、97050、97053）と、`x/net`、`klauspost/compress`、`go-jose/v3`のHIGHを含む
+（2026-12-27時点）。この構成のCaddyはインターネットに面するTLS終端で、未認証のクライアントからのリクエストを
+解析する。修正は再ビルドでしか取り込めない。
 
-そのため`Dockerfile.caddy`でGo 1.27.3を使って`v2.11.4`をビルドし直す。同時にHIGH / CRITICALが出ていた
-x/crypto、x/net、x/text、grpc-go、go-jose v4、klauspost/compressもバージョンを上げ、ランタイム層は`apk upgrade`する。
-修正版の無い`go-jose/v3`の1件（後述）だけを受容し、それ以外のHIGH / CRITICALは0件である。
+そのため`Dockerfile.caddy`でGo 1.27.5を使って`v2.11.9`をビルドし直し、依存モジュールを`--replace`で上げ、
+ランタイム層は`apk upgrade`する。受容は無く、HIGH / CRITICALは0件である。
 
-`--replace`は下限保証ではなく強制置換で、指定した版に上下どちらの方向でも固定する。この性質は
-両面に効く。修正版`v1.83.1`が出た後も`grpc`が`v1.82.1`に留まりCVE-2026-84304（HIGH）を抱えたのは
-このためである。一方でx/cryptoを明示指定しておけば、将来x/netの固定を動かしてもv0.55.0未満へ
-落ちない。1つ動かすときは4行すべてを読み直し、常に最新へ上げるのではなく互換性を確認して決める。
+| 固定 | 理由 |
+| --- | --- |
+| `x/net` v0.65.0 | CVE-2026-78661、CVE-2026-97044 |
+| `klauspost/compress` v1.20.3 | CVE-2026-116591 |
+| `smallstep/certificates` v0.31.0、`go.step.sm/crypto` v0.96.0 | 修正版の無い`go-jose/v3`（CVE-2026-116587）をリンクしない |
+| `go-jose/v4` v4.1.9、`grpc` v1.86.0、`x/crypto` v0.61.0、`x/text` v0.45.0 | 上のモジュールが要求する版 |
 
-CVE-2026-56854（GO-2026-6303、2026-08-28公開）はv0.55.0未満のx/cryptoすべてが対象である。
-このイメージが持っていたv0.53.0は`x/net v0.56.0`の固定が連れてきた版だが、`caddy v2.11.4`が
-要求するv0.52.0も同じく対象なので、固定が脆弱性を持ち込んだわけではない。v0.55.0への更新で
-しか解消しない。
+この組み合わせは、2026-12-27時点のCaddy本体のmainブランチの`go.mod`と同じである。smallstepの更新は
+[caddyserver/caddy#8551](https://github.com/caddyserver/caddy/pull/8551)で入り、変更は`go.mod`と`go.sum`だけで、
+Caddyのコードは変わっていない。
 
-2026-10-08（UTC）公開のCVE-2026-78667（HTTP Range）、CVE-2026-78669（HTTP/2 SETTINGS）、
-CVE-2026-97031（TLS ECH）により、Go 1.27.0と`x/net v0.58.0`の固定ではHIGHが4件残った。
-CVE-2026-78669はGo標準ライブラリと`x/net`の両方で検出されたため、3つのCVEが4件の指摘になる。
-[Goの公式告知](https://groups.google.com/g/golang-announce/c/U2fTuyDJznI)と
-[x/netの脆弱性情報](https://pkg.go.dev/vuln/GO-2026-6611)に従い、Go 1.27.2と`x/net v0.60.0`へ更新する。
-`x/net v0.60.0`の[go.mod](https://github.com/golang/net/blob/v0.60.0/go.mod)は`x/crypto v0.57.0`と
-`x/text v0.42.0`を要求するため、強制置換でそれより古い版へ戻さないよう両方の固定も合わせる。
-grpcは修正済みの`v1.83.2`を維持する。
+`--replace`は下限保証ではなく強制置換で、指定した版に上下どちらの方向でも固定する。修正版`v1.83.1`が出た後も
+`grpc`が`v1.82.1`に留まりCVE-2026-84304（HIGH）を抱えたのはこのためである。1つ動かすときは全行を読み直し、
+常に最新へ上げるのではなく、要求される版との整合を確認して決める。
 
-2026-10-20〜27（UTC）公開のCVE-2026-111943（`crypto/x509`）、CVE-2026-116587（go-jose、RSA鍵入りJWKの
-検証DoS）、CVE-2026-63209（`klauspost/compress`の`s2.NewDict`整数オーバーフロー）により、HIGHが4件出た。
-Go 1.27.3、`go-jose/v4` v4.1.6、`klauspost/compress` v1.18.7への更新で3件を解消する。後の2つは
-これまで`--replace`を持たず、Caddyが自分で選ぶv4.1.4とv1.18.6がどちらも対象だったため、行を追加した。
-残る`go-jose/v3`の1件は修正版が無く、`caddypki`がsmallstepの`go.step.sm/crypto`経由でリンクしている。
-smallstepの最新版もCaddyのmainもv3を要求するため外せない。この構成ではリクエスト由来のJWKを解析する
-ACMEサーバー（`acme_server`）を使わないため到達しないと評価し、9.2のとおり受容する。
+Caddy 2.11.4のまま依存だけを上げる案は採らなかった。2.11.4は上のsmallstepの版とコンパイルできず、`go-jose/v3`の
+受容が残る。さらに`go-chi/chi`のHIGHと`grpc-gateway`のCRITICALも出る。2.11.4から2.11.9までには既定値の変更がある。
+このリポジトリと共通CaddyのCaddyfileで両方の版を動かして比べ、確認できた差は次の3点だった。
+
+| 変更 | 影響 |
+| --- | --- |
+| リクエストヘッダーの上限が16KiB（従来は1MB） | 16KiBを超えるCookieなどを送るクライアントは拒否される。必要なら`max_header_size`で上げる |
+| 名前に`.`を含むリクエストヘッダーを落とす | このリポジトリとseo-intelligence-platformのコードに、この形のヘッダーを読む箇所は無い |
+| `header`の`?名前`による既定値を1つずつ判定する | 従来は、並べた既定値がどれも未設定のときだけまとめて付いた。共通Caddyfileの`?X-Content-Type-Options`と`?Referrer-Policy`が対象で、片方だけを返すアプリにも、もう片方が付くようになる |
+
+WebSocketとSSEを70秒アイドルにしても、2.11.6で入ったアイドルタイムアウトでは切れない。
 
 `apk upgrade`の層はコマンド文字列でキャッシュされる。一度ビルドしたホストでは、その日のAlpineパッケージの
 まま再利用され続ける。2026-10-28には、2026-10-02にキャッシュされた層から、上流で修正済みのbrotli
@@ -444,8 +443,9 @@ ACMEサーバー（`acme_server`）を使わないため到達しないと評価
 ビルドステージはキャッシュのまま使える。wwt-seo-infraの`build-and-scan-caddy.sh`はこの指定でビルドするので、
 ステージ名`runtime`を変えるときは同時に直す。
 
-上流がGo 1.26.10 / 1.27.3以降でビルドし、受容済みの`go-jose/v3`を除いて依存モジュールも含め
-HIGH / CRITICALが残らないcaddyイメージを公開したら、`Dockerfile.caddy`を削除して公式イメージへ戻す。
+上流がGo 1.26.12 / 1.27.5以降でビルドし、依存モジュールも含めHIGH / CRITICALが残らないcaddyイメージを
+公開したら、公式イメージへ戻して`Dockerfile.caddy`を削除する。wwt-seo-infraも共通Caddyをこのファイルから
+ビルドするため、先にinfra側の参照を移す。
 `docker compose config`から対象を取るため、戻してもスキャン範囲は変わらない。
 
 toolsプロファイルの`migrate`は通常の長期稼働サービス用manifestには含めないが、別のスキャンゲートを
@@ -472,26 +472,32 @@ Trivyは`statement`も`expired_at`も任意として扱い、`expired_at`を省�
 | 項目 | 必須理由 |
 | --- | --- |
 | `id` | 対象の特定 |
-| `paths`または`purls` | 対象限定。同じCVEが同一イメージの別バイナリや別パッケージに出たときに抑制しないため |
+| `paths`または`purls` | 対象限定。同じCVEが同一イメージの別バイナリや別パッケージに出たときに抑制しないため。`purls`は版の指定も必須。省くとTrivyが全バージョンに一致させる |
 | `statement` | CVE単位の到達性評価。コンポーネント全体をまとめた説明にしない |
 | `expired_at`（将来日付） | 再トリアージの強制。期限切れはゲートを止める |
+| `reviewed_files`（`purls`の無いエントリーの全`paths`） | 評価したファイルのSHA256。パスだけの受容が、差し替わった別のファイルへ効き続けるのを防ぐ |
+
+`reviewed_files`は書式だけでなく、ゲートの直前にイメージ内の実物とも照合する。1つでも違うか確認できなければ、
+そのイメージの受容を1件も適用せずにゲートを実行する。変わったファイルのエントリーだけを外さないのは、
+レビューしていない受容ファイルを実行時に作って判定することになるためである。
+
+照合用のコンテナは`docker create`で作るだけで起動しない。検査対象のイメージのコードに、自分自身のハッシュを
+答えさせないためである。`docker cp`で取り出してホスト側で計算し、コンテナは匿名ボリュームごと削除する。
+削除できなければスキャンを失敗させる。プロセスの強制終了などで`scan-image-reviewed-*`が残った場合は、
+`docker rm --volumes`で消してよい。
 
 現在の受容内容:
 
 | イメージ | 内容 | 理由 |
 | --- | --- | --- |
-| `postgres:16-alpine` | `usr/local/bin/gosu`のGo stdlib 26件 | 起動時にrootを降りるためだけに実行され、PostgreSQLが接続を受ける前に終了する。ソケットを開かず非信頼入力も読まない。2026-10-10に追加したHTTP/TLSの3件と、2026-10-28に追加した`crypto/x509`の1件の到達性評価は`security/trivy/README.md`参照 |
-| `web-writing-tool-caddy` | `github.com/go-jose/go-jose/v3` v3.0.5のCVE-2026-116587 | 修正版が無い。リクエスト由来のJWKを解析するのは`acme_server`が公開するACMEサーバーAPIだけで、どのCaddyfileも設定しない。共通Caddyは`admin off`で、実行中にも追加できない。`purls`をv3.0.5に限定する |
-| `mcr.microsoft.com/dotnet/sdk` | `libbrotli1` 1.1.0-2build2のCVE-2026-111497 | Brotliデコーダーの範囲外書き込み。イメージ内でシステムのbrotliを読み込むのはcurlとgitのlibcurlだけで、.NETはbrotliを静的に組み込み読み込まない。migrateは.NET CLIでlocked restore、tool restore、`dotnet-ef database update`を実行するだけで、curlもgitも起動しない。修正版は上流がsdkを再ビルドした後のdigest更新で入る。CISA KEV掲載のため期限は`2026-11-17`と短くする |
+| `postgres:16-alpine` | `usr/local/bin/gosu`のGo stdlib 30件 | 29件は対象パッケージが`gosu`にリンクされておらず、CVE-2026-39822も該当関数が入っていない。`govulncheck`のバイナリ解析と`go list -deps`で確認した。評価したバイナリのSHA256を`reviewed_files`へ記録し、`gosu`が替われば受容を外す。期限は`2027-01-26` |
+| `postgres:16-alpine` | `busybox`系3パッケージ 1.38.0-r9のCVE-2026-124747 | `wget`のFTP再開処理だけの問題で、このコンテナは`wget`を実行しない。上流イメージの再ビルドで解消する。`purls`を版まで限定する。期限は`2027-01-26` |
+| `mcr.microsoft.com/dotnet/sdk` | `dotnet-user-jwts`同梱の`Microsoft.Bcl.Cryptography` 10.0.2のCVE-2026-128145 | migrateが起動しない開発用コマンドの同梱物。最新のSDKでも未修正。`paths`と`purls`の両方で限定する。期限は1月の.NET月例更新の1週間後の`2027-01-19` |
 
-appとSDKのCVE-2026-84782は、2026-10-28に修正済みOpenSSLを含む公式イメージへ固定digestを更新し、
-受容を解消した。同梱ライブラリのHIGH / CRITICALも解消するため、SDK 10.0.403 / ASP.NET Core 10.0.14へ
-そろえ、`global.json`と暗黙参照のlockファイルも更新した。根拠は`security/trivy/README.md`参照。
-appの`aspnet`ベースには`libbrotli1`が無いため、CVE-2026-111497の受容はSDKだけである。
-
-`caddy`は、到達可能なTLS DoSを受容せず自前ビルドで解消した。修正版のある指摘は今もすべて更新で解消し、
-受容は修正版が無く到達しない`go-jose/v3`の1件だけである。9.1参照。wwt-seo-infraは同じ`Dockerfile.caddy`から
-共通Caddyをビルドし、`web-writing-tool-caddy`のタグでスキャンするため、この受容は共通Caddyにも適用される。
+appとcaddyに受容は無い。caddyの`go-jose/v3`は2026-12-27に依存の更新で外れ、受容ファイルを削除した（9.1参照）。
+SDKの`libbrotli1`（CVE-2026-111497）も、同日のSDK 10.0.405へのdigest更新で解消した。CVE単位の根拠は
+`security/trivy/README.md`と各受容記録の`statement`を参照する。wwt-seo-infraは同じ`Dockerfile.caddy`から
+共通Caddyをビルドし、`web-writing-tool-caddy`のタグでスキャンするため、受容が無い状態は共通Caddyにも適用される。
 
 #### digest固定したベースの指摘
 
@@ -501,7 +507,7 @@ appの`Dockerfile`はruntimeベース（aspnet）を、migrateは公開SDKイメ
 この例で、2026-10-02の初回評価では、当時の最新の`aspnet:10.0`と`sdk:10.0`（いずれも2026-09-21作成）は
 脆弱な3.0.13-0ubuntu3.15のままだった。その後、公式イメージが修正版3.0.13-0ubuntu3.16で
 再ビルドされたため、2026-10-28の再評価ではdigest更新で解消できた。`libbrotli1`のCVE-2026-111497
-（Ubuntuの修正版公開は2026-10-26）も同じ状態で、2026-10-29時点の最新の`sdk:10.0`は固定中のdigestのままである。
+（Ubuntuの修正版公開は2026-10-26）も同じ経過で、2026-12-27のdigest更新で解消した。
 
 その間は到達性を評価し、到達しないものだけを、固定中のdigestが持つパッケージ版へ`purls`を限定して
 受容する。版を限定するので、digestを動かして版が変われば受容は効かなくなり、別の版で残っていれば
@@ -518,8 +524,10 @@ appの`Dockerfile`はruntimeベース（aspnet）を、migrateは公開SDKイメ
 
 受容記録の検証は`scripts/scan-image.ps1 -SelfTest`が自動で確認する。
 `security/trivy/testdata`のフィクスチャを使い、`id`欠落、`statement`欠落、対象欠落、期限欠落、
-非RFC3339、期限切れが実際に失敗し、`paths`指定と`purls`指定の正常系が通ることを確かめる。
-CIの`build-test`ジョブが`-ValidateOnly -SelfTest`で毎回実行する。
+非RFC3339、期限切れ、`purls`の版の省略、`reviewed_files`の欠落と不正が実際に失敗し、`paths`指定と`purls`指定の正常系が通ることを
+確かめる。記録と実物が一致したときだけ受容がTrivyへ渡ることも、Dockerの代わりの記録器で確かめる。
+CIの`build-test`ジョブが`-ValidateOnly -SelfTest`で毎回実行する。`-DockerSelfTest`は、実際のイメージから
+取り出したファイルで一致・不一致・欠落を判定できることと、コンテナが残らないことを確かめる。
 
 脆弱性検出そのものが失敗を招くかどうかは、意図的に脆弱な成果物を固定して持つ必要があるため
 自動化していない。スキャンスクリプトを変更したときに手で確認する。
@@ -686,8 +694,11 @@ migrateは長期稼働サービスのmanifestへ入れない。代わりにmigra
 並行実行や後日の再利用を拒否する。再試行は新しいスキャンから行う。PRでは`migration-image-gate`、main / schedule /
 手動実行では`docker-production`がこの経路を検証する。
 
-現在の受容内容は`libbrotli1` 1.1.0-2build2のCVE-2026-111497の1件で、期限は`2026-11-17T00:00:00Z`である。
-到達性の評価と、digest更新ではなく受容で扱う理由は9.2と`security/trivy/README.md`を参照する。
+現在の受容内容は、`dotnet-user-jwts`に同梱された`Microsoft.Bcl.Cryptography` 10.0.2のCVE-2026-128145の1件で、
+期限は`2027-01-19T00:00:00Z`である。到達性の評価と、digest更新ではなく受容で扱う理由は9.2と
+`security/trivy/README.md`を参照する。対象のパス（SDKの版を含む）かパッケージの版が変わると、この受容は
+効かなくなる。同じSDKの版のままdigestだけが変わったときは効き続けるので、digestを更新したら必ず再評価する。
+`libbrotli1`のCVE-2026-111497は、2026-12-27の固定digest更新で解消した。
 `libssl3t64` / `openssl`のCVE-2026-84782は、2026-10-28の固定digest更新で解消した。
 SDK 10.0.400が同梱していたPowerShell 7.6.4の
 `System.Security.Cryptography.Xml` 10.0.6由来5件は、SDK 10.0.401がPowerShell 7.6.6（同 10.0.10）を
@@ -1029,7 +1040,7 @@ DBスキーマ変更を含むリリースでは、前後方互換のある段階
 | integration tests | DI、認証、API、外部APIモック |
 | DB tests | PostgreSQL起動、Migration、接続文字列、制約 |
 | job tests | ロック、状態遷移、再試行、テストデータ |
-| E2E | Playwrightブラウザ、DB Seed、アプリ起動、trace |
+| E2E | Playwrightブラウザ（`ubuntu-latest`のOS更新で、固定中のPlaywrightがブラウザを入れられなくなることがある）、DB Seed、アプリ起動、trace |
 | Docker build | Dockerfile、publish出力、ランタイムイメージ |
 | Compose | ネットワーク、volume、ヘルスチェック |
 | deploy | `.env`、Migration、イメージタグ、Caddyログ |

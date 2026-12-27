@@ -1,4 +1,10 @@
 {
+  "reviewed_files": [
+    {
+      "path": "usr/local/bin/example",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  ],
   "vulnerabilities": [
     {
       "id": "CVE-2026-00000",
